@@ -1,0 +1,25 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 5000,
+    "idleTimeout": 60
+  },
+  "smtp": {
+    "host": "smtp.example.com",
+    "port": 587,
+    "encryption": "starttls",
+    "pool": true,
+    "maxConnections": 5,
+    "connectionTimeout": 10000,
+    "greetingTimeout": 10000,
+    "socketTimeout": 15000
+  },
+  "email": {
+    "from": "alerts@example.com",
+    "to": "team@example.com"
+  },
+  "webhook": {
+    "tokensFile": "tokens.txt"
+  },
+  "expandJsonStrings": true
+}

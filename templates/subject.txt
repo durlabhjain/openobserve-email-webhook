@@ -1,0 +1,1 @@
+🔥 CRITICAL<% if (it.meta.environment) { %> [<%= it.meta.environment %>]<% } %>: <%= it.meta.alert_name %> - [<%= it.meta.org_name %>] stream: <%= it.meta.stream_name %><% if (it.meta.alert_trigger_time_str) { %> at <%= it.meta.alert_trigger_time_str %><% } %>

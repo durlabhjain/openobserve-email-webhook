@@ -1,0 +1,12 @@
+{
+  "to": "{to}",
+  "subject_meta": {
+    "alert_name": "{alert_name}",
+    "org_name": "{org_name}",
+    "stream_name": "{stream_name}",
+    "alert_trigger_time_str": "{alert_trigger_time_str}",
+    "alert_count": "{alert_count}",
+    "alert_url": "{alert_url}"
+  },
+  "rows": "{rows}"
+}

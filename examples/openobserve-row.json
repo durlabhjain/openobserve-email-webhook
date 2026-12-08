@@ -1,0 +1,7 @@
+{
+  "_timestamp": "{_timestamp}",
+  "level": "{level}",
+  "service": "{service}",
+  "message": "{message}",
+  "trace_id": "{trace_id}"
+}
