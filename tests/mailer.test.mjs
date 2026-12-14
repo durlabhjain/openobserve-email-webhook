@@ -359,3 +359,45 @@ test('section rendering preserves empty containers, scalar values, and escapes e
     expect(render(normalizePayload({ ...payload(), rows: [{}] })).html).toContain('No fields in this record.');
     expect(render(normalizePayload({ ...payload(), rows: [] })).html).toContain('No diagnostic records included.');
 });
+
+test('unflattens shared prefixes up to the configured level and leaves ambiguous names flat', () => {
+    const row = {
+        _timestamp: 1, trace_id: 'x', message: 'm',
+        request_method: 'GET', request_path: '/a', request_headers_host: 'h', request_headers_agent: 'u',
+        user: 'kept', user_name: 'A', user_email: 'a@example.com',
+        tail_: 1, tail_x: 2,
+    };
+    const data = { ...payload(), rows: [row] };
+    const before = JSON.stringify(data);
+    expect(normalizePayload(data).rows[0]).toEqual(row);
+    expect(normalizePayload(data, { unflatten: { levels: 0, separator: '_' } }).rows[0]).toEqual(row);
+    const one = normalizePayload(data, { unflatten: { levels: 1, separator: '_' } }).rows[0];
+    expect(one.request).toEqual({ method: 'GET', path: '/a', headers_host: 'h', headers_agent: 'u' });
+    expect(one._timestamp).toBe(1);
+    expect(one.trace_id).toBe('x');
+    expect(one.user).toBe('kept');
+    expect(one.user_name).toBe('A');
+    expect(one.tail_).toBe(1);
+    expect(one.tail_x).toBe(2);
+    const two = normalizePayload(data, { unflatten: { levels: 2, separator: '_' } }).rows[0];
+    expect(two.request).toEqual({ headers: { agent: 'u', host: 'h' }, method: 'GET', path: '/a' });
+    expect(normalizePayload({ ...payload(), rows: [{ 'a.b': 1, 'a.c': 2, a_d: 3 }] },
+        { unflatten: { levels: 1, separator: '.' } }).rows[0]).toEqual({ a: { b: 1, c: 2 }, a_d: 3 });
+    expect(JSON.stringify(data)).toBe(before);
+});
+
+test('unflattened groups render as sections and expanded JSON can be nested inside them', () => {
+    const data = { ...payload(), rows: [{ request_method: 'GET', request_body: '{"users":["A"]}' }] };
+    const row = normalizePayload(data, { expandJsonStrings: true, unflatten: { levels: 1, separator: '_' } }).rows[0];
+    expect(row).toEqual({ request: { body: { users: ['A'] }, method: 'GET' } });
+    expect(render({ ...normalizePayload(data), rows: [row] }).html).toContain('>request</h3>');
+});
+
+test('validates unflatten configuration and applies defaults', () => {
+    expect(readConfig(settings).unflatten).toEqual({ levels: 0, separator: '_' });
+    expect(readConfig({ ...settings, unflatten: { levels: 2 } }).unflatten).toEqual({ levels: 2, separator: '_' });
+    expect(readConfig({ ...settings, unflatten: { levels: 1, separator: '.' } }).unflatten).toEqual({ levels: 1, separator: '.' });
+    for (const unflatten of [null, true, { levels: -1 }, { levels: 11 }, { levels: '1' }, { separator: '' }, { extra: 1 }]) {
+        expect(() => readConfig({ ...settings, unflatten })).toThrow();
+    }
+});

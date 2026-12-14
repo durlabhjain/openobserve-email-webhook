@@ -21,5 +21,9 @@
   "webhook": {
     "tokensFile": "tokens.txt"
   },
-  "expandJsonStrings": true
+  "expandJsonStrings": true,
+  "unflatten": {
+    "levels": 0,
+    "separator": "_"
+  }
 }

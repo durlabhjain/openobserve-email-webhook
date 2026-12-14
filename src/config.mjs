@@ -8,6 +8,10 @@ const configText = Joi.string().trim().prefs({ convert: true });
 const configInteger = Joi.number().integer().min(0).max(Number.MAX_SAFE_INTEGER);
 const configSchema = Joi.object({
     expandJsonStrings: Joi.boolean().optional().default(false),
+    unflatten: Joi.object({
+        levels: configInteger.max(10).optional().default(0),
+        separator: Joi.string().min(1).max(10).optional().default('_'),
+    }).optional().default(),
     server: Joi.object({
         host: configText,
         port: configInteger.min(1).max(65535),
@@ -67,6 +71,7 @@ export function loadConfig(filename = path.join(import.meta.dir, '..', 'config.j
         server: { hostname: server.host, port: server.port, idleTimeout: server.idleTimeout },
         email,
         expandJsonStrings: value.expandJsonStrings,
+        unflatten: value.unflatten,
         tokensFile: path.resolve(directory, webhook.tokensFile),
         smtp: {
             ...smtp,

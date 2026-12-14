@@ -103,6 +103,7 @@ Overrides merge recursively: settings you leave out keep their base values, whil
 | `email.to` | Default recipient. |
 | `webhook.tokensFile` | Token file, either absolute or relative to the configuration file. |
 | `expandJsonStrings` | Display fields that hold JSON text as structured data (see below). Defaults to `false`; the base `config.json` sets it to `true`. |
+| `unflatten.levels`, `unflatten.separator` | Regroup fields that OpenObserve flattened, such as `request_method`, into sections (see below). `levels` is 0–10 and defaults to `0` (off). `separator` defaults to `_`. |
 
 ### Tokens
 
@@ -135,6 +136,22 @@ The `to` additional variable sets one recipient for that alert. When it is missi
 ### Fields containing JSON text
 
 With `expandJsonStrings` set to `true`, a field whose value is JSON text, such as `"{\"firstName\":\"A\"}"`, is displayed as a section with label/value rows, the same way as a native object. The bridge checks only the top-level fields of each row. Values that are not valid JSON objects or arrays are left as they are. Nested objects and arrays are displayed as indented JSON blocks.
+
+### Fields flattened by OpenObserve
+
+At ingestion, OpenObserve flattens nested objects so that each field can be searched: `{"request": {"method": "GET", "path": "/a"}}` is stored as `request_method` and `request_path`. Leave that as it is, because changing `ZO_INGEST_FLATTEN_LEVEL` affects every stream. To show the original grouping in the email, set `unflatten.levels`:
+
+```json
+"unflatten": { "levels": 1, "separator": "_" }
+```
+
+With `levels` set to `1`, `request_method` and `request_path` appear under a `request` section as `method` and `path`. With `2`, `request_headers_host` and `request_headers_agent` are also grouped as `headers` inside `request`. The rules that limit unwanted grouping:
+
+- A prefix is grouped only when at least two fields share it, so a single `trace_id` stays as it is.
+- If a field is named exactly the prefix, such as `user` next to `user_name`, none of those fields are grouped.
+- Names that start or end with the separator, such as `_timestamp`, are never split.
+
+Because `_` also appears in ordinary names, fields such as `trace_id` and `trace_flags` are grouped as `trace`. Grouping happens after `expandJsonStrings`, so JSON text in a field like `request_body` is displayed as a JSON block inside the `request` section. Only the email changes; OpenObserve stores and searches the flat fields as before.
 
 ### Email templates
 
