@@ -55,6 +55,8 @@ function mergeConfig(base, overrides) {
     return Object.fromEntries([...new Set([...Object.keys(base), ...Object.keys(overrides)])].map(key => {
         if (!Object.hasOwn(overrides, key)) return [key, base[key]];
         const value = overrides[key];
+        // Group order determines precedence, so a local definition replaces the whole map.
+        if (key === 'groups') return [key, value];
         return [key, Object.hasOwn(base, key) && isObject(base[key]) && isObject(value)
             ? mergeConfig(base[key], value) : value];
     }));

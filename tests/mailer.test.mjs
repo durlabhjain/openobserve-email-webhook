@@ -432,3 +432,36 @@ test('validates unflatten configuration and applies defaults', () => {
         expect(() => readConfig({ ...settings, unflatten })).toThrow();
     }
 });
+
+test('unflatten keeps colliding prefixes flat at each depth', () => {
+    const row = { host: 'original', host_host: 'child', host_id: 42 };
+    const options = { unflatten: { levels: 1, separator: '_' } };
+    expect(normalizePayload({ rows: [row] }, options).rows[0]).toEqual(row);
+    const nested = { 'req::host': 'original', 'req::host::host': 'child' };
+    expect(normalizePayload({ rows: [nested] }, { unflatten: { levels: 2, separator: '::' } }).rows[0])
+        .toEqual({ req: { host: 'original', 'host::host': 'child' } });
+});
+
+test('local groups replace inherited order and can be cleared or omitted', () => {
+    const folder = mkdtempSync(path.join(directory, 'groups-'));
+    const base = path.join(folder, 'config.json');
+    const local = path.join(folder, 'config.local.json');
+    const groups = { user: ['role'], custom: ['role'] };
+    writeFileSync(base, JSON.stringify({ ...settings, groups }));
+    writeFileSync(local, '{}');
+    expect(Object.keys(loadConfig(base).groups)).toEqual(['user', 'custom']);
+    writeFileSync(local, JSON.stringify({ groups: { custom: ['role'], user: ['role'] } }));
+    expect(normalizePayload({ rows: [{ role: 'admin' }] }, loadConfig(base)).rows[0])
+        .toEqual({ custom: { role: 'admin' } });
+    writeFileSync(local, '{"groups":{}}');
+    expect(loadConfig(base).groups).toEqual({});
+});
+
+test('grouping preserves first match and alphabetical order within each member', () => {
+    const groups = { source: ['service', 'host'], other: ['service', 'region'] };
+    const row = { host: 'h', service_z: 1, region: 'r', service_a: 2, source: 's', body: 'b' };
+    const result = normalizePayload({ rows: [row] }, { groups }).rows[0];
+    expect(Object.keys(result.source)).toEqual(['source', 'service_a', 'service_z', 'host']);
+    expect(result.other).toEqual({ region: 'r' });
+    expect(result.body).toBe('b');
+});

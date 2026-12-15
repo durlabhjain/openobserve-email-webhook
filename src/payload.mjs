@@ -53,12 +53,18 @@ function unflattenEntries(entries, levels, separator) {
         const prefix = split(key)?.[0];
         if (prefix) groups.set(prefix, (groups.get(prefix) ?? 0) + 1);
     }
-    for (const [key] of entries) if (groups.has(key)) groups.set(key, groups.get(key) + 1);
+    const keys = new Set(entries.map(([key]) => key));
+    for (const [prefix, count] of groups) {
+        if (!keys.has(prefix)) continue;
+        // Both host and host_host would become the child key "host".
+        if (keys.has(prefix + separator + prefix)) groups.delete(prefix);
+        else groups.set(prefix, count + 1);
+    }
     const nested = new Map();
     const result = [];
     for (const [key, value] of entries) {
         const [prefix, rest] = groups.has(key) ? [key, key] : split(key) ?? [null];
-        if (prefix === null || groups.get(prefix) < 2) {
+        if (prefix === null || (groups.get(prefix) ?? 0) < 2) {
             result.push([key, value]);
             continue;
         }
@@ -85,6 +91,7 @@ export function normalizePayload(payload, {
     expandJsonStrings = false, unflatten = { levels: 0, separator: '_' }, groups = {}, suppress = [],
 } = {}) {
     const { levels, separator } = unflatten;
+    const groupNames = Object.entries(groups).map(([name, members]) => [name, ...members]);
     return {
         meta: payload.subject_meta,
         rows: payload.rows.map(record => {
@@ -93,13 +100,18 @@ export function normalizePayload(payload, {
                 .filter(([key]) => !suppress.some(name => matches(key, name, separator)))
                 .map(([key, value]) => [key, expandValue(value, expandJsonStrings)]);
             const grouped = [];
-            for (const [name, members] of Object.entries(groups)) {
-                const names = [name, ...members];
-                const rank = key => names.findIndex(member => matches(key, member, separator));
-                const fields = entries.filter(([key]) => rank(key) >= 0);
-                if (!fields.length) continue;
-                entries = entries.filter(entry => !fields.includes(entry));
-                grouped.push([name, Object.fromEntries(fields.sort(([a], [b]) => rank(a) - rank(b)))]);
+            for (const names of groupNames) {
+                if (!entries.length) break;
+                const buckets = names.map(() => []);
+                const remaining = [];
+                for (const entry of entries) {
+                    const rank = names.findIndex(member => matches(entry[0], member, separator));
+                    if (rank === -1) remaining.push(entry);
+                    else buckets[rank].push(entry);
+                }
+                if (remaining.length === entries.length) continue;
+                grouped.push([names[0], Object.fromEntries(buckets.flat())]);
+                entries = remaining;
             }
             return Object.fromEntries([...grouped, ...unflattenEntries(entries, levels, separator)]);
         }),
