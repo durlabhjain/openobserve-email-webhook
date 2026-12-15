@@ -38,24 +38,33 @@ function expandValue(value, expandJsonStrings) {
 
 // Reverses OpenObserve's ingest flattening for display: fields sharing a prefix,
 // such as request_method and request_path, become request: { method, path }.
-// A prefix is nested only when two or more fields share it and no field is named
-// exactly the prefix, so a lone snake_case name like trace_id stays as it is.
+// A prefix is nested only when two or more fields share it, so a lone snake_case
+// name like trace_id stays as it is. A field named exactly the prefix joins the
+// group under its own name: severity and severity_number become
+// severity: { severity, number }.
 function unflattenEntries(entries, levels, separator) {
     if (levels < 1) return entries;
+    const split = key => {
+        const index = key.indexOf(separator);
+        return index < 1 || index + separator.length >= key.length ? null : [key.slice(0, index), key.slice(index + separator.length)];
+    };
     const groups = new Map();
     for (const [key] of entries) {
-        const index = key.indexOf(separator);
-        if (index < 1 || index + separator.length >= key.length) continue;
-        const prefix = key.slice(0, index);
-        groups.set(prefix, (groups.get(prefix) ?? 0) + 1);
+        const prefix = split(key)?.[0];
+        if (prefix) groups.set(prefix, (groups.get(prefix) ?? 0) + 1);
     }
-    const names = new Set(entries.map(([key]) => key));
+    const keys = new Set(entries.map(([key]) => key));
+    for (const [prefix, count] of groups) {
+        if (!keys.has(prefix)) continue;
+        // Both host and host_host would become the child key "host".
+        if (keys.has(prefix + separator + prefix)) groups.delete(prefix);
+        else groups.set(prefix, count + 1);
+    }
     const nested = new Map();
     const result = [];
     for (const [key, value] of entries) {
-        const index = key.indexOf(separator);
-        const prefix = index < 1 || index + separator.length >= key.length ? null : key.slice(0, index);
-        if (prefix === null || groups.get(prefix) < 2 || names.has(prefix)) {
+        const [prefix, rest] = groups.has(key) ? [key, key] : split(key) ?? [null];
+        if (prefix === null || (groups.get(prefix) ?? 0) < 2) {
             result.push([key, value]);
             continue;
         }
@@ -64,21 +73,47 @@ function unflattenEntries(entries, levels, separator) {
             nested.set(prefix, members);
             result.push([prefix, members]);
         }
-        nested.get(prefix).push([key.slice(index + separator.length), value]);
+        nested.get(prefix).push([rest, value]);
     }
     return result.map(([key, value]) => nested.get(key) === value
         ? [key, Object.fromEntries(unflattenEntries(value, levels - 1, separator))]
         : [key, value]);
 }
 
-export function normalizePayload(payload, { expandJsonStrings = false, unflatten = { levels: 0, separator: '_' } } = {}) {
+// A name matches a field with that exact name or one that continues with the
+// separator, so "process" matches process_pid as well as process.
+const matches = (key, name, separator) => key === name || key.startsWith(name + separator);
+
+// Suppressed fields are dropped. Each group then collects the fields matching
+// its name or members, in member order, into one section shown first; the
+// remaining fields are unflattened as usual.
+export function normalizePayload(payload, {
+    expandJsonStrings = false, unflatten = { levels: 0, separator: '_' }, groups = {}, suppress = [],
+} = {}) {
+    const { levels, separator } = unflatten;
+    const groupNames = Object.entries(groups).map(([name, members]) => [name, ...members]);
     return {
         meta: payload.subject_meta,
         rows: payload.rows.map(record => {
             const normalized = isObject(record) ? record : { log_message: record };
-            const entries = Object.entries(normalized).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+            let entries = Object.entries(normalized).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+                .filter(([key]) => !suppress.some(name => matches(key, name, separator)))
                 .map(([key, value]) => [key, expandValue(value, expandJsonStrings)]);
-            return Object.fromEntries(unflattenEntries(entries, unflatten.levels, unflatten.separator));
+            const grouped = [];
+            for (const names of groupNames) {
+                if (!entries.length) break;
+                const buckets = names.map(() => []);
+                const remaining = [];
+                for (const entry of entries) {
+                    const rank = names.findIndex(member => matches(entry[0], member, separator));
+                    if (rank === -1) remaining.push(entry);
+                    else buckets[rank].push(entry);
+                }
+                if (remaining.length === entries.length) continue;
+                grouped.push([names[0], Object.fromEntries(buckets.flat())]);
+                entries = remaining;
+            }
+            return Object.fromEntries([...grouped, ...unflattenEntries(entries, levels, separator)]);
         }),
     };
 }

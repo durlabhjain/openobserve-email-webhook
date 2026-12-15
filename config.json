@@ -25,5 +25,11 @@
   "unflatten": {
     "levels": 0,
     "separator": "_"
-  }
+  },
+  "groups": {
+    "user": ["username", "role"],
+    "log": ["severity", "severity_number", "type", "instrumentation_library_name"],
+    "source": ["host", "os", "service"]
+  },
+  "suppress": ["process", "dropped_error_count"]
 }

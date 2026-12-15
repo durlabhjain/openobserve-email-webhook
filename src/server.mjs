@@ -20,7 +20,7 @@ export function createHandler({ config, tokenHashes, render, transporter, logger
             console.log(payload);
             const validationError = validatePayload(payload);
             if (validationError) return errorResponse(400, validationError);
-            const message = render(normalizePayload(payload, { expandJsonStrings: config.expandJsonStrings, unflatten: config.unflatten }));
+            const message = render(normalizePayload(payload, { expandJsonStrings: config.expandJsonStrings, unflatten: config.unflatten, groups: config.groups, suppress: config.suppress }));
             await transporter.sendMail({ ...config.email, ...message, to: resolveRecipient(payload, config.email.to) });
             return Response.json({ status: 'success', message: 'Accepted by SMTP server' });
         } catch (error) {

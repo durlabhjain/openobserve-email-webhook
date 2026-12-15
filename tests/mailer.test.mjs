@@ -360,7 +360,7 @@ test('section rendering preserves empty containers, scalar values, and escapes e
     expect(render(normalizePayload({ ...payload(), rows: [] })).html).toContain('No diagnostic records included.');
 });
 
-test('unflattens shared prefixes up to the configured level and leaves ambiguous names flat', () => {
+test('unflattens shared prefixes up to the configured level and folds a bare prefix field into its group', () => {
     const row = {
         _timestamp: 1, trace_id: 'x', message: 'm',
         request_method: 'GET', request_path: '/a', request_headers_host: 'h', request_headers_agent: 'u',
@@ -375,8 +375,9 @@ test('unflattens shared prefixes up to the configured level and leaves ambiguous
     expect(one.request).toEqual({ method: 'GET', path: '/a', headers_host: 'h', headers_agent: 'u' });
     expect(one._timestamp).toBe(1);
     expect(one.trace_id).toBe('x');
-    expect(one.user).toBe('kept');
-    expect(one.user_name).toBe('A');
+    expect(one.user).toEqual({ user: 'kept', name: 'A', email: 'a@example.com' });
+    expect(normalizePayload({ ...payload(), rows: [{ severity: 'ERROR', severity_number: 17 }] },
+        { unflatten: { levels: 1, separator: '_' } }).rows[0]).toEqual({ severity: { severity: 'ERROR', number: 17 } });
     expect(one.tail_).toBe(1);
     expect(one.tail_x).toBe(2);
     const two = normalizePayload(data, { unflatten: { levels: 2, separator: '_' } }).rows[0];
@@ -393,6 +394,36 @@ test('unflattened groups render as sections and expanded JSON can be nested insi
     expect(render({ ...normalizePayload(data), rows: [row] }).html).toContain('>request</h3>');
 });
 
+test('top-level scalars render inline as key and value rows, not as titled sections', () => {
+    const html = render(normalizePayload({ ...payload(), rows: [{ body: 'SQL query failed', dialect: 'mssql', err: { code: 'E' } }] })).html;
+    expect(html).not.toContain('>body</h3>');
+    expect(html).toMatch(/>body<\/th>\s*<td[^>]*>\s*<span[^>]*>SQL query failed</);
+    expect(html.match(/<table/g).length).toBe(2);
+    expect(html).toContain('>err</h3>');
+});
+
+test('groups collect matching fields in member order and suppressed fields are dropped', () => {
+    const row = {
+        body: 'b', role: 'Admin', username: 'u', severity: 'ERROR', severity_number: 17, host: 'h',
+        service_name: 'svc', service_instance_id: 'i', process_pid: 1, process: 'p', processor: 'kept',
+        dropped_error_count: 0, request_method: 'GET', request_path: '/',
+    };
+    const result = normalizePayload({ ...payload(), rows: [row] }, {
+        unflatten: { levels: 1, separator: '_' },
+        groups: { user: ['username', 'role'], log: ['severity'], source: ['host', 'service'], empty: ['missing'] },
+        suppress: ['process', 'dropped_error_count'],
+    }).rows[0];
+    expect(Object.keys(result)).toEqual(['user', 'log', 'source', 'body', 'processor', 'request']);
+    expect(Object.keys(result.user)).toEqual(['username', 'role']);
+    expect(result.log).toEqual({ severity: 'ERROR', severity_number: 17 });
+    expect(result.source).toEqual({ host: 'h', service_instance_id: 'i', service_name: 'svc' });
+    expect(result.request).toEqual({ method: 'GET', path: '/' });
+    expect(readConfig(settings)).toMatchObject({ groups: {}, suppress: [] });
+    for (const overrides of [{ groups: { a: [] } }, { groups: { a: 'b' } }, { suppress: [''] }, { suppress: 'process' }]) {
+        expect(() => readConfig({ ...settings, ...overrides })).toThrow();
+    }
+});
+
 test('validates unflatten configuration and applies defaults', () => {
     expect(readConfig(settings).unflatten).toEqual({ levels: 0, separator: '_' });
     expect(readConfig({ ...settings, unflatten: { levels: 2 } }).unflatten).toEqual({ levels: 2, separator: '_' });
@@ -400,4 +431,37 @@ test('validates unflatten configuration and applies defaults', () => {
     for (const unflatten of [null, true, { levels: -1 }, { levels: 11 }, { levels: '1' }, { separator: '' }, { extra: 1 }]) {
         expect(() => readConfig({ ...settings, unflatten })).toThrow();
     }
+});
+
+test('unflatten keeps colliding prefixes flat at each depth', () => {
+    const row = { host: 'original', host_host: 'child', host_id: 42 };
+    const options = { unflatten: { levels: 1, separator: '_' } };
+    expect(normalizePayload({ rows: [row] }, options).rows[0]).toEqual(row);
+    const nested = { 'req::host': 'original', 'req::host::host': 'child' };
+    expect(normalizePayload({ rows: [nested] }, { unflatten: { levels: 2, separator: '::' } }).rows[0])
+        .toEqual({ req: { host: 'original', 'host::host': 'child' } });
+});
+
+test('local groups replace inherited order and can be cleared or omitted', () => {
+    const folder = mkdtempSync(path.join(directory, 'groups-'));
+    const base = path.join(folder, 'config.json');
+    const local = path.join(folder, 'config.local.json');
+    const groups = { user: ['role'], custom: ['role'] };
+    writeFileSync(base, JSON.stringify({ ...settings, groups }));
+    writeFileSync(local, '{}');
+    expect(Object.keys(loadConfig(base).groups)).toEqual(['user', 'custom']);
+    writeFileSync(local, JSON.stringify({ groups: { custom: ['role'], user: ['role'] } }));
+    expect(normalizePayload({ rows: [{ role: 'admin' }] }, loadConfig(base)).rows[0])
+        .toEqual({ custom: { role: 'admin' } });
+    writeFileSync(local, '{"groups":{}}');
+    expect(loadConfig(base).groups).toEqual({});
+});
+
+test('grouping preserves first match and alphabetical order within each member', () => {
+    const groups = { source: ['service', 'host'], other: ['service', 'region'] };
+    const row = { host: 'h', service_z: 1, region: 'r', service_a: 2, source: 's', body: 'b' };
+    const result = normalizePayload({ rows: [row] }, { groups }).rows[0];
+    expect(Object.keys(result.source)).toEqual(['source', 'service_a', 'service_z', 'host']);
+    expect(result.other).toEqual({ region: 'r' });
+    expect(result.body).toBe('b');
 });
