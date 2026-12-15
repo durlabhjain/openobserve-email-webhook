@@ -104,6 +104,8 @@ Overrides merge recursively: settings you leave out keep their base values, whil
 | `webhook.tokensFile` | Token file, either absolute or relative to the configuration file. |
 | `expandJsonStrings` | Display fields that hold JSON text as structured data (see below). Defaults to `false`; the base `config.json` sets it to `true`. |
 | `unflatten.levels`, `unflatten.separator` | Regroup fields that OpenObserve flattened, such as `request_method`, into sections (see below). `levels` is 0–10 and defaults to `0` (off). `separator` defaults to `_`. |
+| `groups` | Named sections that collect chosen fields, shown at the top of each record (see below). Defaults to none. |
+| `suppress` | Fields left out of the email, such as `["process", "dropped_error_count"]`. Defaults to none. |
 
 ### Tokens
 
@@ -148,10 +150,25 @@ At ingestion, OpenObserve flattens nested objects so that each field can be sear
 With `levels` set to `1`, `request_method` and `request_path` appear under a `request` section as `method` and `path`. With `2`, `request_headers_host` and `request_headers_agent` are also grouped as `headers` inside `request`. The rules that limit unwanted grouping:
 
 - A prefix is grouped only when at least two fields share it, so a single `trace_id` stays as it is.
-- If a field is named exactly the prefix, such as `user` next to `user_name`, none of those fields are grouped.
+- A field named exactly the prefix joins the group under its own name: `severity` and `severity_number` appear as a `severity` section with `severity` and `number`.
 - Names that start or end with the separator, such as `_timestamp`, are never split.
 
 Because `_` also appears in ordinary names, fields such as `trace_id` and `trace_flags` are grouped as `trace`. Grouping happens after `expandJsonStrings`, so JSON text in a field like `request_body` is displayed as a JSON block inside the `request` section. Only the email changes; OpenObserve stores and searches the flat fields as before.
+
+### Grouping and hiding fields
+
+`groups` and `suppress` shape every alert in one place, without editing each alert's row template:
+
+```json
+"groups": {
+  "user": ["username", "role"],
+  "log": ["severity", "severity_number", "type", "instrumentation_library_name"],
+  "source": ["host", "os", "service"]
+},
+"suppress": ["process", "dropped_error_count"]
+```
+
+A name matches a field with exactly that name or one that starts with the name and the `unflatten.separator`, so `process` hides `process_pid` and `process_owner`, and `service` gathers `service_name` and `service_instance_id`. A group's own name is also a member, so a `user` field goes into the `user` group. Fields keep their original names inside a group and appear in member order. Groups come first in the order written, groups with no matching fields are left out, and a field matched by two groups goes to the first. The other fields are unflattened as usual. Suppression happens before grouping, and only the email changes.
 
 ### Email templates
 

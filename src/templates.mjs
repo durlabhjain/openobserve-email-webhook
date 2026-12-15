@@ -7,12 +7,23 @@ function displayValue(value) {
     return { json, text: json ? JSON.stringify(value, null, 4) : value === '' ? '""' : String(value) };
 }
 
+// Nonempty objects become titled sections; runs of other values share one
+// untitled section so each shows as a single key and value row.
 function displayRows(rows) {
-    return rows.map(record => Object.entries(record).map(([name, value]) => {
-        const object = value !== null && typeof value === 'object' && !Array.isArray(value);
-        const fields = object ? Object.entries(value).map(([key, child]) => ({ key, ...displayValue(child) })) : [];
-        return { name, fields, ...displayValue(value) };
-    }));
+    return rows.map(record => {
+        const sections = [];
+        for (const [name, value] of Object.entries(record)) {
+            const object = value !== null && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > 0;
+            if (object) {
+                sections.push({ name, fields: Object.entries(value).map(([key, child]) => ({ key, ...displayValue(child) })) });
+            } else if (sections.at(-1)?.name === null) {
+                sections.at(-1).fields.push({ key: name, ...displayValue(value) });
+            } else {
+                sections.push({ name: null, fields: [{ key: name, ...displayValue(value) }] });
+            }
+        }
+        return sections;
+    });
 }
 
 function summarize(meta, rows) {

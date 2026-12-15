@@ -12,6 +12,8 @@ const configSchema = Joi.object({
         levels: configInteger.max(10).optional().default(0),
         separator: Joi.string().min(1).max(10).optional().default('_'),
     }).optional().default(),
+    groups: Joi.object().pattern(Joi.string().min(1), Joi.array().items(Joi.string().min(1)).min(1)).optional().default({}),
+    suppress: Joi.array().items(Joi.string().min(1)).optional().default([]),
     server: Joi.object({
         host: configText,
         port: configInteger.min(1).max(65535),
@@ -72,6 +74,8 @@ export function loadConfig(filename = path.join(import.meta.dir, '..', 'config.j
         email,
         expandJsonStrings: value.expandJsonStrings,
         unflatten: value.unflatten,
+        groups: value.groups,
+        suppress: value.suppress,
         tokensFile: path.resolve(directory, webhook.tokensFile),
         smtp: {
             ...smtp,

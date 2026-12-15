@@ -5,29 +5,25 @@
             <h2 style="margin: 0; padding: 12px 16px; font-size: 14px; color: #334155; background: #edf2f7; border-bottom: 1px solid #dbe3ec;">Record <%= index + 1 %></h2>
             <% sections.forEach(function(section) { %>
                 <div style="padding: 16px; border-bottom: 1px solid #edf2f7;">
-                    <h3 style="margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #1e3a5f; overflow-wrap: anywhere; word-break: break-word;"><%= section.name %></h3>
-                    <% if (section.fields.length) { %>
-                        <table style="width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px;">
-                            <tbody>
-                                <% section.fields.forEach(function(field) { %>
-                                    <tr>
-                                        <th scope="row" style="width: 25%; padding: 6px 12px 6px 8px; vertical-align: top; text-align: left; font-weight: 500; color: #64748b; overflow-wrap: anywhere; word-break: break-word;"><%= field.key %></th>
-                                        <td style="padding: 6px 0; vertical-align: top; overflow-wrap: anywhere; word-break: break-word;">
-                                            <% if (field.json) { %>
-                                                <pre style="margin: 0; padding: 10px 12px; background: #f6f8fa; border: 1px solid #e5eaf0; border-radius: 4px; font-family: Consolas, Menlo, monospace; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;"><%= field.text %></pre>
-                                            <% } else { %>
-                                                <span style="white-space: pre-wrap;"><%= field.text %></span>
-                                            <% } %>
-                                        </td>
-                                    </tr>
-                                <% }) %>
-                            </tbody>
-                        </table>
-                    <% } else if (section.json) { %>
-                        <pre style="margin: 0 0 0 8px; padding: 10px 12px; background: #f6f8fa; border: 1px solid #e5eaf0; border-radius: 4px; font-family: Consolas, Menlo, monospace; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;"><%= section.text %></pre>
-                    <% } else { %>
-                        <div style="padding-left: 8px; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;"><%= section.text %></div>
+                    <% if (section.name !== null) { %>
+                        <h3 style="margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #1e3a5f; overflow-wrap: anywhere; word-break: break-word;"><%= section.name %></h3>
                     <% } %>
+                    <table style="width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px;">
+                        <tbody>
+                            <% section.fields.forEach(function(field) { %>
+                                <tr>
+                                    <th scope="row" style="width: 25%; padding: 6px 12px 6px 8px; vertical-align: top; text-align: left; <%= section.name === null ? 'font-weight: 700; color: #1e3a5f;' : 'font-weight: 500; color: #64748b;' %> overflow-wrap: anywhere; word-break: break-word;"><%= field.key %></th>
+                                    <td style="padding: 6px 0; vertical-align: top; overflow-wrap: anywhere; word-break: break-word;">
+                                        <% if (field.json) { %>
+                                            <pre style="margin: 0; padding: 10px 12px; background: #f6f8fa; border: 1px solid #e5eaf0; border-radius: 4px; font-family: Consolas, Menlo, monospace; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;"><%= field.text %></pre>
+                                        <% } else { %>
+                                            <span style="white-space: pre-wrap;"><%= field.text %></span>
+                                        <% } %>
+                                    </td>
+                                </tr>
+                            <% }) %>
+                        </tbody>
+                    </table>
                 </div>
             <% }) %>
             <% if (!sections.length) { %>
